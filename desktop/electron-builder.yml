@@ -1,0 +1,85 @@
+appId: com.pmax.musicplay
+productName: P-max - Music Play
+copyright: Copyright © 2026 P-max
+directories:
+  output: release
+  buildResources: assets
+files:
+  - main.cjs
+  - preload.cjs
+  - build-info.json
+  - package.json
+  - assets/**/*
+  - from: ../dist
+    to: app-dist
+    filter:
+      - "**/*"
+      - "!**/*.map"
+      - "!downloads/**"
+asar: true
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  icon: assets/icon.ico
+  artifactName: P-max-Music-Play-${version}-${arch}.${ext}
+nsis:
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: P-max - Music Play
+  installerIcon: assets/icon.ico
+  uninstallerIcon: assets/icon.ico
+  installerHeaderIcon: assets/icon.ico
+  artifactName: P-max-Music-Play-Setup-${version}.${ext}
+  language: "2070"
+  deleteAppDataOnUninstall: false
+portable:
+  artifactName: P-max-Music-Play-Portable-${version}.exe
+mac:
+  target:
+    - dmg
+  icon: assets/icon.png
+  category: public.app-category.music
+linux:
+  target:
+    - AppImage
+  icon: assets/icon.png
+  category: AudioVideo
+fileAssociations:
+  - ext: mp3
+    name: Áudio MP3
+    description: Reproduzir com P-max - Music Play
+    mimeType: audio/mpeg
+  - ext: mp4
+    name: Vídeo MP4
+    description: Reproduzir com P-max - Music Play
+    mimeType: video/mp4
+  - ext: m4a
+    name: Áudio M4A
+    description: Reproduzir com P-max - Music Play
+    mimeType: audio/mp4
+  - ext: wav
+    name: Áudio WAV
+    description: Reproduzir com P-max - Music Play
+    mimeType: audio/wav
+  - ext: ogg
+    name: Áudio OGG
+    description: Reproduzir com P-max - Music Play
+    mimeType: audio/ogg
+  - ext: aac
+    name: Áudio AAC
+    description: Reproduzir com P-max - Music Play
+    mimeType: audio/aac
+  - ext: webm
+    name: Vídeo WebM
+    description: Reproduzir com P-max - Music Play
+    mimeType: video/webm
+publish:
+  provider: github
+  releaseType: release

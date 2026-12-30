@@ -1,0 +1,24 @@
+{
+  "name": "p-max-music-play-desktop",
+  "productName": "P-max - Music Play",
+  "version": "1.0.0",
+  "description": "Leitor de música offline P-max - Music Play para PC (MP3, MP4, playlists e Bluetooth).",
+  "author": "P-max",
+  "main": "main.cjs",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "pack": "electron-builder --dir --config electron-builder.yml",
+    "build:win": "electron-builder --win nsis portable --config electron-builder.yml",
+    "build:mac": "electron-builder --mac dmg --config electron-builder.yml",
+    "build:linux": "electron-builder --linux AppImage --config electron-builder.yml",
+    "build:all": "electron-builder -mwl --config electron-builder.yml"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  }
+}

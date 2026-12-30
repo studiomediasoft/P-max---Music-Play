@@ -1,0 +1,6 @@
+{
+  "name": "P-max - Music Play",
+  "description": "App móvel para adicionar e apagar músicas em MP3/MP4, criar playlists personalizadas e transferir ficheiros via Bluetooth.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

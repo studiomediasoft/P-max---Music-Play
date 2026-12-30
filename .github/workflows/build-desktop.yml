@@ -1,0 +1,95 @@
+name: Build PC Executables (P-max - Music Play)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: win
+            script: build:win
+          - os: macos-latest
+            platform: mac
+            script: build:mac
+          - os: ubuntu-latest
+            platform: linux
+            script: build:linux
+
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install web dependencies
+        run: npm install
+
+      - name: Sync desktop version from build number
+        env:
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+        run: node scripts/sync-desktop-version.mjs
+
+      - name: Build P-max web bundle
+        run: npm run build
+
+      - name: Install desktop packager dependencies
+        working-directory: desktop
+        run: npm install
+
+      - name: Build native executable (${{ matrix.platform }})
+        working-directory: desktop
+        run: npm run ${{ matrix.script }} -- --publish never
+
+      - name: Upload built executables
+        uses: actions/upload-artifact@v4
+        with:
+          name: pmax-${{ matrix.platform }}
+          path: |
+            desktop/release/*.exe
+            desktop/release/*.dmg
+            desktop/release/*.AppImage
+            desktop/release/*.yml
+            desktop/release/*.blockmap
+          if-no-files-found: warn
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all built executables
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Publish GitHub Release with all executables
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: v1.0.${{ github.run_number }}
+        run: |
+          shopt -s nullglob
+          FILES=(artifacts/*.exe artifacts/*.dmg artifacts/*.AppImage artifacts/*.yml artifacts/*.blockmap)
+          if [ ${#FILES[@]} -eq 0 ]; then
+            echo "Nenhum executável encontrado."
+            exit 1
+          fi
+          gh release create "$TAG" "${FILES[@]}" \
+            --repo "${{ github.repository }}" \
+            --title "P-max - Music Play $TAG" \
+            --notes "Executáveis offline atualizados automaticamente para Windows (.exe), macOS (.dmg) e Linux (.AppImage)." \
+            --latest
