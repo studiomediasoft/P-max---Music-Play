@@ -5,6 +5,7 @@ Write-Host "==> P-max - Music Play: a atualizar versao e a compilar interface...
 $env:PMAX_BUMP_PATCH = "true"
 node scripts/sync-desktop-version.mjs
 npm run build
+node scripts/prepare-desktop-dist.mjs
 
 Write-Host "==> A preparar empacotador Electron..." -ForegroundColor Cyan
 Push-Location desktop

@@ -142,7 +142,9 @@ export function PWAInstallButton({ variant = 'mobile' }: PWAInstallButtonProps) 
       });
       if (res.status === 404) {
         setGhRelease(null);
-        setSyncError('Ainda não há executáveis publicados neste repositório GitHub.');
+        setSyncError(
+          'Ainda não há executáveis públicos neste repositório. Verifique no GitHub: (1) se o repositório é público, (2) se o workflow em "Actions" já concluiu com sucesso, e (3) se existe uma Release em "Releases".'
+        );
         return;
       }
       if (!res.ok) {

@@ -4,6 +4,7 @@ set -euo pipefail
 echo "==> P-max - Music Play: a atualizar versão e a compilar interface..."
 PMAX_BUMP_PATCH=true node scripts/sync-desktop-version.mjs
 npm run build
+node scripts/prepare-desktop-dist.mjs
 
 echo "==> A preparar empacotador Electron..."
 pushd desktop >/dev/null

@@ -10,9 +10,10 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "desktop:sync": "node scripts/sync-desktop-version.mjs",
-    "desktop:build:win": "node scripts/sync-desktop-version.mjs && npm run build && npm --prefix desktop run build:win",
-    "desktop:build:mac": "node scripts/sync-desktop-version.mjs && npm run build && npm --prefix desktop run build:mac",
-    "desktop:build:linux": "node scripts/sync-desktop-version.mjs && npm run build && npm --prefix desktop run build:linux"
+    "desktop:prepare": "node scripts/prepare-desktop-dist.mjs",
+    "desktop:build:win": "node scripts/sync-desktop-version.mjs && npm run build && node scripts/prepare-desktop-dist.mjs && npm --prefix desktop run build:win",
+    "desktop:build:mac": "node scripts/sync-desktop-version.mjs && npm run build && node scripts/prepare-desktop-dist.mjs && npm --prefix desktop run build:mac",
+    "desktop:build:linux": "node scripts/sync-desktop-version.mjs && npm run build && node scripts/prepare-desktop-dist.mjs && npm --prefix desktop run build:linux"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

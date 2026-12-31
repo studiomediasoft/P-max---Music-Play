@@ -10,12 +10,7 @@ files:
   - build-info.json
   - package.json
   - assets/**/*
-  - from: ../dist
-    to: app-dist
-    filter:
-      - "**/*"
-      - "!**/*.map"
-      - "!downloads/**"
+  - app-dist/**/*
 asar: true
 win:
   target:
@@ -46,38 +41,40 @@ mac:
     - dmg
   icon: assets/icon.png
   category: public.app-category.music
+  artifactName: P-max-Music-Play-${version}-${arch}.${ext}
 linux:
   target:
     - AppImage
   icon: assets/icon.png
   category: AudioVideo
+  artifactName: P-max-Music-Play-${version}-${arch}.${ext}
 fileAssociations:
   - ext: mp3
-    name: Áudio MP3
+    name: MP3Audio
     description: Reproduzir com P-max - Music Play
     mimeType: audio/mpeg
   - ext: mp4
-    name: Vídeo MP4
+    name: MP4Video
     description: Reproduzir com P-max - Music Play
     mimeType: video/mp4
   - ext: m4a
-    name: Áudio M4A
+    name: M4AAudio
     description: Reproduzir com P-max - Music Play
     mimeType: audio/mp4
   - ext: wav
-    name: Áudio WAV
+    name: WAVAudio
     description: Reproduzir com P-max - Music Play
     mimeType: audio/wav
   - ext: ogg
-    name: Áudio OGG
+    name: OGGAudio
     description: Reproduzir com P-max - Music Play
     mimeType: audio/ogg
   - ext: aac
-    name: Áudio AAC
+    name: AACAudio
     description: Reproduzir com P-max - Music Play
     mimeType: audio/aac
   - ext: webm
-    name: Vídeo WebM
+    name: WebMVideo
     description: Reproduzir com P-max - Music Play
     mimeType: video/webm
 publish:

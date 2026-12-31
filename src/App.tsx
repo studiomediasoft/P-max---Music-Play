@@ -115,7 +115,8 @@ export default function App() {
   // Playback state
   const [queue, setQueue] = useState<Track[]>([]);
   const [currentTrackId, setCurrentTrackId] = useState<string | null>(null);
-  const [mediaUrl, setMediaUrl] = useState<string | null>(null);
+  const [activeMedia, setActiveMedia] = useState<{ trackId: string; url: string } | null>(null);
+  const mediaUrl = activeMedia && activeMedia.trackId === currentTrackId ? activeMedia.url : null;
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -142,7 +143,8 @@ export default function App() {
   const audioCtxRef = useRef<AudioContext | null>(null);
   const audioSourceConnectedRef = useRef(false);
   const toastTimerRef = useRef<number | null>(null);
-  const pendingAutoplayRef = useRef(false);
+  const pendingAutoplayTrackIdRef = useRef<string | null>(null);
+  const playNextTrackRef = useRef<() => void>(() => {});
 
   const currentTrack = useMemo(
     () => tracks.find((t) => t.id === currentTrackId) ?? null,
@@ -228,31 +230,34 @@ export default function App() {
     };
   }, [notify, refreshStorage]);
 
-  // Keep object URL synced with active track
+  // Keep object URL atomically paired with its trackId so a previous track's URL is never reused
   useEffect(() => {
     let revoked = false;
     let createdUrl: string | null = null;
 
     if (!currentTrackId) {
-      setMediaUrl(null);
+      setActiveMedia(null);
       setCurrentTime(0);
       setDuration(0);
       setIsPlaying(false);
       return;
     }
 
+    setCurrentTime(0);
+    setDuration(0);
+
     (async () => {
       const blob = await getTrackBlob(currentTrackId);
       if (revoked) return;
       if (!blob) {
         notify('Ficheiro de áudio/vídeo não encontrado.', 'error');
-        setMediaUrl(null);
+        pendingAutoplayTrackIdRef.current = null;
+        setActiveMedia(null);
         setIsPlaying(false);
         return;
       }
       createdUrl = URL.createObjectURL(blob);
-      setCurrentTime(0);
-      setMediaUrl(createdUrl);
+      setActiveMedia({ trackId: currentTrackId, url: createdUrl });
     })();
 
     return () => {
@@ -293,8 +298,13 @@ export default function App() {
   }, [currentTrack?.isVideo]);
 
   const playNextTrack = useCallback(() => {
-    if (queue.length === 0) return;
-    const idx = queue.findIndex((t) => t.id === currentTrackId);
+    const activeQueue = queue.length > 0 ? queue : tracks;
+    if (activeQueue.length === 0) {
+      setIsPlaying(false);
+      return;
+    }
+
+    const idx = activeQueue.findIndex((t) => t.id === currentTrackId);
 
     if (repeatMode === 'one') {
       const el = getActiveMediaEl();
@@ -306,22 +316,39 @@ export default function App() {
     }
 
     let nextTrack: Track | null = null;
-    if (shuffle && queue.length > 1) {
-      const candidates = queue.filter((t) => t.id !== currentTrackId);
+    if (shuffle && activeQueue.length > 1) {
+      const candidates = activeQueue.filter((t) => t.id !== currentTrackId);
       nextTrack = candidates[Math.floor(Math.random() * candidates.length)];
-    } else if (idx >= 0 && idx < queue.length - 1) {
-      nextTrack = queue[idx + 1];
-    } else if (repeatMode === 'all' && queue.length > 0) {
-      nextTrack = queue[0];
+    } else if (idx >= 0 && idx < activeQueue.length - 1) {
+      nextTrack = activeQueue[idx + 1];
+    } else if (idx === -1 && activeQueue.length > 0) {
+      nextTrack = activeQueue[0];
+    } else if (repeatMode === 'all' && activeQueue.length > 0) {
+      nextTrack = activeQueue[0];
     }
 
     if (nextTrack) {
-      pendingAutoplayRef.current = true;
+      if (nextTrack.id === currentTrackId) {
+        const el = getActiveMediaEl();
+        if (el) {
+          el.currentTime = 0;
+          void el.play().catch(() => {});
+        }
+        return;
+      }
+      pendingAutoplayTrackIdRef.current = nextTrack.id;
+      if (nextTrack.isVideo && !isDesktop) {
+        setTab('reprodutor');
+      }
       setCurrentTrackId(nextTrack.id);
     } else {
       setIsPlaying(false);
     }
-  }, [queue, currentTrackId, repeatMode, shuffle, getActiveMediaEl]);
+  }, [queue, tracks, currentTrackId, repeatMode, shuffle, getActiveMediaEl, isDesktop]);
+
+  useEffect(() => {
+    playNextTrackRef.current = playNextTrack;
+  }, [playNextTrack]);
 
   const playPrevTrack = useCallback(() => {
     const el = getActiveMediaEl();
@@ -330,17 +357,22 @@ export default function App() {
       setCurrentTime(0);
       return;
     }
-    if (queue.length === 0) return;
-    const idx = queue.findIndex((t) => t.id === currentTrackId);
-    const prevIdx = idx > 0 ? idx - 1 : queue.length - 1;
-    pendingAutoplayRef.current = true;
-    setCurrentTrackId(queue[prevIdx].id);
-  }, [queue, currentTrackId, getActiveMediaEl]);
+    const activeQueue = queue.length > 0 ? queue : tracks;
+    if (activeQueue.length === 0) return;
+    const idx = activeQueue.findIndex((t) => t.id === currentTrackId);
+    const prevIdx = idx > 0 ? idx - 1 : activeQueue.length - 1;
+    const prevTrack = activeQueue[prevIdx];
+    pendingAutoplayTrackIdRef.current = prevTrack.id;
+    if (prevTrack.isVideo && !isDesktop) {
+      setTab('reprodutor');
+    }
+    setCurrentTrackId(prevTrack.id);
+  }, [queue, tracks, currentTrackId, getActiveMediaEl, isDesktop]);
 
-  // Attach listeners to active HTMLMediaElement (audio or video)
+  // Attach listeners to active HTMLMediaElement (audio or video) and trigger autoplay only when matching mediaUrl is ready
   useEffect(() => {
     const el = getActiveMediaEl();
-    if (!el || !mediaUrl) return;
+    if (!el || !mediaUrl || !currentTrackId) return;
 
     // Pause inactive element when switching between MP3 audio and MP4 video
     if (currentTrack?.isVideo && audioRef.current) {
@@ -348,9 +380,6 @@ export default function App() {
     } else if (!currentTrack?.isVideo && videoRef.current) {
       videoRef.current.pause();
     }
-
-    el.volume = isMuted ? 0 : volume;
-    el.playbackRate = playbackRate;
 
     const handleTime = () => setCurrentTime(el.currentTime);
     const handleMeta = () => {
@@ -365,7 +394,41 @@ export default function App() {
     };
     const handlePlay = () => setIsPlaying(true);
     const handlePause = () => setIsPlaying(false);
-    const handleEnded = () => playNextTrack();
+    const handleEnded = () => {
+      playNextTrackRef.current();
+    };
+
+    let cancelled = false;
+    let retryOnCanPlay: (() => void) | null = null;
+
+    const startPlayback = () => {
+      if (cancelled) return;
+      ensureAudioAnalyser();
+      if (audioCtxRef.current?.state === 'suspended') {
+        void audioCtxRef.current.resume().catch(() => {});
+      }
+      const playPromise = el.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch((err: unknown) => {
+          if (cancelled) return;
+          const errName = err instanceof DOMException ? err.name : '';
+          if (errName === 'AbortError' || errName === 'NotSupportedError' || el.readyState < 2) {
+            if (!retryOnCanPlay) {
+              retryOnCanPlay = () => {
+                if (!cancelled) {
+                  void el.play().catch(() => {
+                    if (!cancelled) setIsPlaying(false);
+                  });
+                }
+              };
+              el.addEventListener('canplay', retryOnCanPlay, { once: true });
+            }
+          } else {
+            setIsPlaying(false);
+          }
+        });
+      }
+    };
 
     el.addEventListener('timeupdate', handleTime);
     el.addEventListener('loadedmetadata', handleMeta);
@@ -373,23 +436,23 @@ export default function App() {
     el.addEventListener('pause', handlePause);
     el.addEventListener('ended', handleEnded);
 
-    if (pendingAutoplayRef.current) {
-      pendingAutoplayRef.current = false;
-      ensureAudioAnalyser();
-      if (audioCtxRef.current?.state === 'suspended') {
-        void audioCtxRef.current.resume().catch(() => {});
-      }
-      void el.play().catch(() => setIsPlaying(false));
+    if (pendingAutoplayTrackIdRef.current === currentTrackId) {
+      pendingAutoplayTrackIdRef.current = null;
+      startPlayback();
     }
 
     return () => {
+      cancelled = true;
+      if (retryOnCanPlay) {
+        el.removeEventListener('canplay', retryOnCanPlay);
+      }
       el.removeEventListener('timeupdate', handleTime);
       el.removeEventListener('loadedmetadata', handleMeta);
       el.removeEventListener('play', handlePlay);
       el.removeEventListener('pause', handlePause);
       el.removeEventListener('ended', handleEnded);
     };
-  }, [mediaUrl, currentTrack, getActiveMediaEl, playNextTrack, ensureAudioAnalyser, volume, isMuted, playbackRate]);
+  }, [mediaUrl, currentTrackId, currentTrack, getActiveMediaEl, ensureAudioAnalyser]);
 
   // Sync volume & playback rate live
   useEffect(() => {
@@ -397,7 +460,7 @@ export default function App() {
     if (!el) return;
     el.volume = isMuted ? 0 : volume;
     el.playbackRate = playbackRate;
-  }, [volume, isMuted, playbackRate, getActiveMediaEl]);
+  }, [volume, isMuted, playbackRate, mediaUrl, getActiveMediaEl]);
 
   const handleTogglePlay = useCallback(() => {
     const el = getActiveMediaEl();
@@ -447,7 +510,7 @@ export default function App() {
     } else if (!queue.some((t) => t.id === track.id)) {
       setQueue((prev) => [track, ...prev]);
     }
-    pendingAutoplayRef.current = true;
+    pendingAutoplayTrackIdRef.current = track.id;
     setCurrentTrackId(track.id);
     if (track.isVideo) {
       setTab('reprodutor');
@@ -924,12 +987,20 @@ export default function App() {
         setShuffle(true);
       }
       setQueue(list);
-      pendingAutoplayRef.current = true;
-      setCurrentTrackId(list[0].id);
-      if (list[0].isVideo) setTab('reprodutor');
+      pendingAutoplayTrackIdRef.current = list[0].id;
+      if (list[0].id === currentTrackId) {
+        const el = getActiveMediaEl();
+        if (el) {
+          el.currentTime = 0;
+          void el.play().catch(() => {});
+        }
+      } else {
+        setCurrentTrackId(list[0].id);
+      }
+      if (list[0].isVideo && !isDesktop) setTab('reprodutor');
       notify(`A reproduzir "${playlist.name}".`, 'info');
     },
-    [tracks, notify]
+    [tracks, notify, currentTrackId, getActiveMediaEl, isDesktop]
   );
 
   const handleRecordTransfer = useCallback(async (record: TransferRecord) => {
