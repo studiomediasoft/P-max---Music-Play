@@ -30,9 +30,7 @@ nsis:
   shortcutName: P-max - Music Play
   installerIcon: assets/icon.ico
   uninstallerIcon: assets/icon.ico
-  installerHeaderIcon: assets/icon.ico
   artifactName: P-max-Music-Play-Setup-${version}.${ext}
-  language: "2070"
   deleteAppDataOnUninstall: false
 portable:
   artifactName: P-max-Music-Play-Portable-${version}.exe
@@ -77,6 +75,3 @@ fileAssociations:
     name: WebMVideo
     description: Reproduzir com P-max - Music Play
     mimeType: video/webm
-publish:
-  provider: github
-  releaseType: release

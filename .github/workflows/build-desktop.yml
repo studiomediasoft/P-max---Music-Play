@@ -26,6 +26,7 @@ jobs:
     if: ${{ github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'win' }}
     runs-on: windows-latest
     env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
       ELECTRON_BUILDER_ALLOW_UNRESOLVED_DEPENDENCIES: "true"
     steps:
       - name: Checkout repository
@@ -63,10 +64,60 @@ jobs:
         working-directory: desktop
         run: npm install --legacy-peer-deps
 
+      - name: Prepare Windows build environment (Defender & winCodeSign)
+        shell: pwsh
+        run: |
+          try {
+            Add-MpPreference -ExclusionPath "$env:GITHUB_WORKSPACE" -ErrorAction SilentlyContinue
+            Add-MpPreference -ExclusionPath "$env:LOCALAPPDATA\electron-builder\Cache" -ErrorAction SilentlyContinue
+          } catch {}
+          try {
+            $cacheDir = "$env:LOCALAPPDATA\electron-builder\Cache\winCodeSign"
+            $targetDir = "$cacheDir\winCodeSign-2.6.0"
+            if (!(Test-Path "$targetDir\rcedit-x64.exe")) {
+              New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
+              $archive = "$env:TEMP\winCodeSign-2.6.0.7z"
+              Invoke-WebRequest -Uri "https://github.com/electron-userland/electron-builder-binaries/releases/download/winCodeSign-2.6.0/winCodeSign-2.6.0.7z" -OutFile $archive -UseBasicParsing
+              $sevenZip = "$env:GITHUB_WORKSPACE\desktop\node_modules\7zip-bin\win\x64\7za.exe"
+              if (!(Test-Path $sevenZip)) { $sevenZip = "7z" }
+              & $sevenZip x $archive "-o$targetDir" "-xr!darwin" -y | Out-Null
+              if ($LASTEXITCODE -ne 0) {
+                Remove-Item $targetDir -Recurse -Force -ErrorAction SilentlyContinue
+                throw "7z exit code $LASTEXITCODE"
+              }
+              Remove-Item $archive -Force -ErrorAction SilentlyContinue
+            }
+          } catch {
+            Write-Host "::warning::Não foi possível pré-extrair winCodeSign: $($_.Exception.Message)"
+          }
+
       - name: Build Windows executables (.exe)
         working-directory: desktop
         shell: bash
-        run: npx electron-builder --win nsis portable --config electron-builder.yml --publish never
+        run: |
+          set +e
+          npx electron-builder --win nsis portable --config electron-builder.yml --publish never 2>&1 | tee eb-win.log
+          EXIT_CODE=${PIPESTATUS[0]}
+          if [ "$EXIT_CODE" -ne 0 ]; then
+            echo "::warning::Primeira tentativa falhou (exit $EXIT_CODE). A tentar novamente sem signAndEditExecutable..."
+            echo "### Windows Build Fallback Log" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            tail -n 40 eb-win.log >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            npx electron-builder --win nsis portable --config electron-builder.yml --publish never -c.win.signAndEditExecutable=false 2>&1 | tee eb-win-retry.log
+            EXIT_CODE=${PIPESTATUS[0]}
+            if [ "$EXIT_CODE" -ne 0 ]; then
+              echo "### Windows Build Retry Error" >> "$GITHUB_STEP_SUMMARY"
+              echo '```' >> "$GITHUB_STEP_SUMMARY"
+              tail -n 40 eb-win-retry.log >> "$GITHUB_STEP_SUMMARY"
+              echo '```' >> "$GITHUB_STEP_SUMMARY"
+              FIRST_ERR=$(grep -iE "error|failed|cannot|exception" eb-win-retry.log | tail -n 1 | tr '\r' ' ')
+              if [ -n "$FIRST_ERR" ]; then
+                echo "::error::$FIRST_ERR"
+              fi
+            fi
+          fi
+          exit "$EXIT_CODE"
 
       - name: Upload Windows executables
         uses: actions/upload-artifact@v4
@@ -74,7 +125,7 @@ jobs:
           name: pmax-win
           path: |
             desktop/release/*.exe
-            desktop/release/latest.yml
+            desktop/release/*.yml
             desktop/release/*.blockmap
           if-no-files-found: error
 
@@ -139,6 +190,7 @@ jobs:
     if: ${{ github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'linux' }}
     runs-on: ubuntu-latest
     env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
       ELECTRON_BUILDER_ALLOW_UNRESOLVED_DEPENDENCIES: "true"
     steps:
       - name: Checkout repository
